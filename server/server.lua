@@ -129,6 +129,12 @@ RegisterNetEvent("nt_holdem:server:setGameView", function(locationID)
     SetGameViewer(source, locationID and tostring(locationID) or nil)
 end)
 
+RegisterNetEvent("nt_holdem:server:savePanelScale", function(value)
+    value = math.max(100, math.min(150, tonumber(value) or 100))
+    value = math.floor(value / 5 + 0.5) * 5
+    Framework.setMetadata(source, "nt_holdem_scale", value)
+end)
+
 RegisterNetEvent("nt_holdem:server:joinTable", function(locationID, playerCoords, isMale)
     local source = source
     locationID = tostring(locationID or "")

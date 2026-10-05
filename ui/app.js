@@ -234,7 +234,7 @@
         }
         container.innerHTML = `
             <article class="hand ${game.isMyTurn ? "active" : ""}">
-                <div class="hand-title"><span>Hole cards</span><strong>${game.isMyTurn ? "Your turn" : "In play"}</strong><span>${money(game.pot)} pot</span></div>
+                <div class="hand-title"><strong>${escapeHtml(game.self.hand || "In play")}</strong></div>
                 <div class="cards">${cardsHtml(cards)}</div>
             </article>`;
     }
@@ -384,6 +384,10 @@
         if (data.type === "joinDetails") openJoin(data.data || {});
         if (data.type === "tableFull") openFull(data.data || {});
         if (data.type === "closeEntry") closeEntry();
+        if (data.type === "panelScale") {
+            scaleInput.value = String(data.value || 100);
+            setPanelScale(Number(scaleInput.value) / 100);
+        }
         if (data.type === "open") root.classList.remove("hidden");
         if (data.type === "state") { game = data.game; root.classList.remove("hidden"); render(); }
         if (data.type === "close") {
@@ -430,6 +434,7 @@
         if (result) setFirstPerson(result.active);
     });
     scaleInput.addEventListener("input", () => setPanelScale(Number(scaleInput.value) / 100));
+    scaleInput.addEventListener("change", () => postNui("savePanelScale", { value: Number(scaleInput.value) }));
     window.addEventListener("keyup", (event) => {
         if (event.key === "Escape" && !propEditor.classList.contains("hidden")) postNui("propGizmoClose");
         else if (event.key === "Escape" && !entryFlow.classList.contains("hidden") && !entrySubmitting) postNui("cancelEntry");

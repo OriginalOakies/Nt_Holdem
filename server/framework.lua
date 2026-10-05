@@ -37,6 +37,12 @@ if (Config and (Config.Framework == 'RSG' or Config.Framework == 'rsg')) then
         Player.Functions.AddMoney('cash', tonumber(amount) or 0, reason or 'poker')
         return true
     end
+    function Framework.setMetadata(source, key, value)
+        local Player = Framework.getPlayer(source)
+        if not Player then return false end
+        Player.Functions.SetMetaData(key, value)
+        return true
+    end
 elseif (Config and (Config.Framework == 'VORP' or Config.Framework == 'vorp' or Config.Framework == 'Vorp')) then
     local VORPcore = exports.vorp_core and exports.vorp_core.GetCore and exports.vorp_core:GetCore() or nil
     local function getChar(source)
@@ -79,6 +85,9 @@ elseif (Config and (Config.Framework == 'VORP' or Config.Framework == 'vorp' or 
         amount = tonumber(amount) or 0
         if char.addCurrency then char.addCurrency(0, amount) return true end
         if char.addMoney then char.addMoney(amount) return true end
+        return false
+    end
+    function Framework.setMetadata()
         return false
     end
 end

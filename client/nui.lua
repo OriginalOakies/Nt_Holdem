@@ -3,6 +3,8 @@ HoldemUI = {}
 local uiOpen = false
 local entryTableId = nil
 local firstPersonActive = false
+local panelScale = 100
+local RSGCore = Config.Framework:lower() == "rsg" and exports['rsg-core']:GetCoreObject() or nil
 local cameraLookActive = false
 local cameraLookSawAim = false
 local cursorX, cursorY = 0.5, 0.5
@@ -11,6 +13,13 @@ local INPUT_ATTACK = GetHashKey("INPUT_ATTACK")
 local INPUT_ATTACK2 = GetHashKey("INPUT_ATTACK2")
 local INPUT_LOOK_LR = GetHashKey("INPUT_LOOK_LR")
 local INPUT_LOOK_UD = GetHashKey("INPUT_LOOK_UD")
+
+local function loadPanelScale()
+    local playerData = RSGCore and RSGCore.Functions.GetPlayerData() or nil
+    local savedScale = playerData and playerData.metadata and tonumber(playerData.metadata.nt_holdem_scale) or 100
+    panelScale = math.max(100, math.min(150, savedScale))
+    SendNUIMessage({ type = "panelScale", value = panelScale })
+end
 
 local function setCameraLook(active, data)
     active = active == true and uiOpen
@@ -41,12 +50,16 @@ CreateThread(function()
     SendNUIMessage({ type = "close" })
     if SetNuiFocusKeepInput then SetNuiFocusKeepInput(false) end
     SetNuiFocus(false, false)
+    loadPanelScale()
 end)
+
+RegisterNetEvent("RSGCore:Client:OnPlayerLoaded", loadPanelScale)
 
 function HoldemUI:Open(tableId)
     entryTableId = nil
     uiOpen = true
     SendNUIMessage({ type = "closeEntry" })
+    SendNUIMessage({ type = "panelScale", value = panelScale })
     SendNUIMessage({ type = "open", tableId = tableId })
     SetNuiFocus(true, true)
 end
@@ -97,6 +110,12 @@ end)
 RegisterNUICallback("toggleFirstPerson", function(_, callback)
     firstPersonActive = not firstPersonActive
     callback({ active = firstPersonActive })
+end)
+
+RegisterNUICallback("savePanelScale", function(data, callback)
+    panelScale = math.max(100, math.min(150, tonumber(data and data.value) or 100))
+    TriggerServerEvent("nt_holdem:server:savePanelScale", panelScale)
+    callback({ ok = true })
 end)
 
 CreateThread(function()
@@ -159,7 +178,7 @@ RegisterNUICallback("configureTable", function(data, callback)
         y = playerCoords.y,
         z = playerCoords.z,
     }
-    data.isMale = IsPedMale(PlayerPedId())
+    data.isMale = IsPedMale(PlayerPedId()) == 1
     TriggerServerEvent("nt_holdem:server:configureTable", data)
     callback({ ok = true })
 end)
@@ -170,7 +189,7 @@ RegisterNUICallback("confirmJoin", function(_, callback)
         x = playerCoords.x,
         y = playerCoords.y,
         z = playerCoords.z,
-    }, IsPedMale(PlayerPedId()))
+    }, IsPedMale(PlayerPedId()) == 1)
     callback({ ok = true })
 end)
 

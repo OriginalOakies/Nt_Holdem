@@ -140,7 +140,7 @@ local function scanNpcAppearances(scanArea, count, usedCombinations)
                     combinations[#combinations + 1] = {
                         model = model,
                         outfit = outfit,
-                        gender = IsPedMale(ped) and "Male" or "Female",
+                        gender = IsPedMale(ped) == 1 and "Male" or "Female",
                     }
                 end
             end
@@ -172,7 +172,7 @@ local function spawnNpc(player)
     local coords = chair.Coords
     local ped = CreatePed(hash, coords.x, coords.y, coords.z, coords.w, false, false, true, true)
     if not ped or ped == 0 then SetModelAsNoLongerNeeded(hash) return end
-    local offset = ConfigTables.Offsets[IsPedMale(ped) and "Male" or "Female"][1]
+    local offset = ConfigTables.Offsets[IsPedMale(ped) == 1 and "Male" or "Female"][1]
 
     SetEntityHeading(ped, coords.w)
     SetEntityCollision(ped, false, false)
@@ -264,7 +264,7 @@ local function sitAtTable(tableId, seatIndex)
     if not chair then return end
     local coords = chair.Coords
     local ped = PlayerPedId()
-    local offset = ConfigTables.Offsets[IsPedMale(ped) and "Male" or "Female"][1]
+    local offset = ConfigTables.Offsets[IsPedMale(ped) == 1 and "Male" or "Female"][1]
     ClearPedTasksImmediately(ped)
     FreezeEntityPosition(ped, true)
     TaskStartScenarioAtPosition(ped, GetHashKey("GENERIC_SEAT_CHAIR_TABLE_SCENARIO"),
@@ -423,7 +423,7 @@ CreateThread(function()
                                 x = playerCoords.x,
                                 y = playerCoords.y,
                                 z = playerCoords.z,
-                            }, IsPedMale(PlayerPedId()))
+                            }, IsPedMale(PlayerPedId()) == 1)
                         end
                     end
                     break

@@ -266,6 +266,7 @@ local function buildGameView(game, source)
             cash = Framework.getCash(source),
             waiting = selfPlayer.waiting,
             holeCards = selfHoleCards,
+            hand = HoldemCards.handLabel(selfHoleCards, game.communityCards),
         } or nil,
         allowedActions = allowedActions(game, selfPlayer),
         winners = game.winners,

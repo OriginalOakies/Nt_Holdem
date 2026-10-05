@@ -111,3 +111,29 @@ function HoldemCards.evaluate(holeCards, communityCards)
     end
     return bestScore, bestName
 end
+
+function HoldemCards.handLabel(holeCards, communityCards)
+    local cards = {}
+    for _, card in ipairs(holeCards or {}) do cards[#cards + 1] = card end
+    for _, card in ipairs(communityCards or {}) do cards[#cards + 1] = card end
+    if #cards == 0 then return nil end
+
+    if #cards >= 5 then
+        local score, name = HoldemCards.evaluate(holeCards, communityCards)
+        if name == "High Card" then
+            local rank = score[2]
+            local rankName = rank == 14 and "Ace" or rank == 13 and "King"
+                or rank == 12 and "Queen" or rank == 11 and "Jack" or tostring(rank)
+            return rankName .. " High"
+        end
+        return name == "Pair" and "One Pair" or name
+    end
+
+    if #cards == 2 and cards[1].royalty == cards[2].royalty then return "One Pair" end
+
+    local high = 0
+    for _, card in ipairs(cards) do high = math.max(high, rankValues[card.royalty]) end
+    local rankName = high == 14 and "Ace" or high == 13 and "King"
+        or high == 12 and "Queen" or high == 11 and "Jack" or tostring(high)
+    return rankName .. " High"
+end

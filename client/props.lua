@@ -136,7 +136,7 @@ local function worldCardDefinition(template, model, faceDown)
 end
 
 local function heldCardDefinition(model, cardIndex, ped)
-    local handCards = ConfigProps.HandCards[IsPedMale(ped) and "Male" or "Female"]
+    local handCards = ConfigProps.HandCards[IsPedMale(ped) == 1 and "Male" or "Female"]
     local card = handCards[cardIndex]
     if not card then return nil end
     return {
