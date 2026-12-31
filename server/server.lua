@@ -44,6 +44,7 @@ function CreateGameData(locationID, source)
         communityCards = {},
 
         pot = 0,
+        departedBets = {},
         currentBet = 0,
         currentPlayerKey = nil,
         currentSeat = nil,

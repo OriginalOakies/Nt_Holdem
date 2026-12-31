@@ -155,6 +155,14 @@ local function gameRules(game)
     }
 end
 
+-- A raise only makes sense while another player still has money to answer it.
+local function canBeAnswered(game, player)
+    for _, other in ipairs(activePlayers(game)) do
+        if other.key ~= player.key and not other.allIn then return true end
+    end
+    return false
+end
+
 local function allowedActions(game, player)
     local actions = {}
     if not player or player.actionLocked then return actions end
@@ -170,7 +178,7 @@ local function allowedActions(game, player)
         actions.call = amountToCall > 0 and callAmount > 0
         actions.callAmount = callAmount
         actions.callAllIn = callAmount > 0 and callAmount == maximumAmount
-        actions.raise = maximumAmount > amountToCall
+        actions.raise = maximumAmount > amountToCall and canBeAnswered(game, player)
         actions.maximumAmount = maximumAmount
         actions.maximumAllIn = maximumAmount > 0
     end
@@ -820,7 +828,7 @@ end
 
 local function handleRaise(game, command)
     local player = currentAction(game, command)
-    if not player then return end
+    if not player or not canBeAnswered(game, player) then return end
 
     local amount = command.amount
     local amountToCall = math.max(0, game.currentBet - player.streetBet)
@@ -874,6 +882,10 @@ local function removePlayer(game, player, dropped)
     end
 
     if wasInHand then player.folded = true end
+    if player.inHand and player.totalBet > 0 then
+        -- Their money stays in the pot, so side pots still need to count it.
+        game.departedBets[#game.departedBets + 1] = player.totalBet
+    end
     game.actionToken = game.actionToken + 1
     game.players[player.key] = nil
     game.seats[seatIndex] = nil
@@ -1016,13 +1028,81 @@ local function bettingComplete(game)
     return true
 end
 
-local function allPlayersAllIn(game)
+-- Less than a cent is only rounding noise from adding and subtracting bets.
+local MONEY_TOLERANCE = 0.005
+
+-- Betting is over for the whole hand once at most one player still has money to
+-- bet and that player has nothing left to call.
+local function noMoreBetting(game)
     local players = activePlayers(game)
     if #players < 2 then return false end
+    local bettor
     for _, player in ipairs(players) do
-        if not player.allIn then return false end
+        if not player.allIn then
+            if bettor then return false end
+            bettor = player
+        end
     end
-    return true
+    return not bettor or bettor.streetBet >= game.currentBet - MONEY_TOLERANCE
+end
+
+-- Everything put into the pot this hand, including by players who folded or left.
+local function handBets(game)
+    local bets = {}
+    for _, player in ipairs(orderedPlayers(game, true)) do bets[#bets + 1] = player.totalBet end
+    for _, amount in ipairs(game.departedBets) do bets[#bets + 1] = amount end
+    return bets
+end
+
+-- Gives back the part of the highest bet that no other player matched.
+local function refundUncalledBet(game)
+    local bets = handBets(game)
+    table.sort(bets, function(a, b) return a > b end)
+    local excess = (bets[1] or 0) - (bets[2] or 0)
+    if excess < MONEY_TOLERANCE then return end
+
+    for _, player in ipairs(activePlayers(game)) do
+        if player.totalBet == bets[1] then
+            if not awardMoney(game, player, excess) then return end
+            player.totalBet = player.totalBet - excess
+            player.streetBet = math.max(0, player.streetBet - excess)
+            game.pot = game.pot - excess
+            if not player.isNpc then
+                notify(player.source, ("$%g of your bet was not matched and was returned."):format(excess))
+            end
+            return
+        end
+    end
+end
+
+-- Splits the pot into a main pot and side pots. Each pot can only be won by the
+-- players who paid the full amount into it.
+local function buildPots(game, contenders)
+    local levels = {}
+    for _, player in ipairs(contenders) do levels[#levels + 1] = player.totalBet end
+    table.sort(levels)
+
+    local bets = handBets(game)
+    local pots = {}
+    local previousLevel = 0
+    local remaining = game.pot
+    for _, level in ipairs(levels) do
+        if level > previousLevel + MONEY_TOLERANCE then
+            local pot = { amount = 0, players = {} }
+            for _, bet in ipairs(bets) do
+                pot.amount = pot.amount + math.max(0, math.min(bet, level) - previousLevel)
+            end
+            for _, player in ipairs(contenders) do
+                if player.totalBet >= level - MONEY_TOLERANCE then pot.players[#pot.players + 1] = player end
+            end
+            remaining = remaining - pot.amount
+            pots[#pots + 1] = pot
+            previousLevel = level
+        end
+    end
+    -- A player who left may have bet more than anyone still in the hand.
+    if #pots > 0 then pots[#pots].amount = pots[#pots].amount + remaining end
+    return pots
 end
 
 local function startActionTimer(game, player)
@@ -1094,25 +1174,42 @@ local function settleShowdown(game)
     game.deadline = nil
 
     local contenders = activePlayers(game)
-    local winners = {}
-    local bestScore
+    local scores = {}
     for _, player in ipairs(contenders) do
         local score, name = HoldemCards.evaluate(player.holeCards, game.communityCards)
+        scores[player.key] = score
         player.result = name
         player.cardState = "shown"
-        local comparison = bestScore and HoldemCards.compare(score, bestScore) or 1
-        if comparison > 0 then
-            winners = { player }
-            bestScore = score
-        elseif comparison == 0 then
-            winners[#winners + 1] = player
+    end
+
+    local winners = {}
+    local winnings = {}
+    for _, pot in ipairs(buildPots(game, contenders)) do
+        local potWinners = {}
+        local bestScore
+        for _, player in ipairs(pot.players) do
+            local score = scores[player.key]
+            local comparison = bestScore and HoldemCards.compare(score, bestScore) or 1
+            if comparison > 0 then
+                potWinners = { player }
+                bestScore = score
+            elseif comparison == 0 then
+                potWinners[#potWinners + 1] = player
+            end
+        end
+        for _, winner in ipairs(potWinners) do
+            if not winnings[winner.key] then
+                winners[#winners + 1] = winner
+                winnings[winner.key] = 0
+            end
+            winnings[winner.key] = winnings[winner.key] + pot.amount / #potWinners
         end
     end
 
-    local share = #winners > 0 and game.pot / #winners or 0
     game.winners = {}
     game.flowWinners = {}
     for _, winner in ipairs(winners) do
+        local share = winnings[winner.key]
         awardMoney(game, winner, share)
         local handName = winner.result or "Winner"
         winner.result = handName .. (" - wins $%g"):format(share)
@@ -1203,8 +1300,11 @@ advanceAfterAction = function(game, seatIndex, forceAdvance)
     game.deadline = nil
 
     if resolveSingleWinner(game) then return end
-    if allPlayersAllIn(game) then
+    if noMoreBetting(game) then
         game.allInRunout = true
+        game.currentPlayerKey = nil
+        game.currentSeat = nil
+        refundUncalledBet(game)
         for _, player in ipairs(activePlayers(game)) do player.cardState = "shown" end
         BroadcastGame(game)
         advanceStreet(game)
@@ -1244,6 +1344,7 @@ beginHand = function(game)
     game.nextCardIndex = 1
     game.communityCards = {}
     game.pot = 0
+    game.departedBets = {}
     game.potVisible = false
     game.betAboveAnte = false
     game.allInRunout = false

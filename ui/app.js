@@ -217,7 +217,10 @@
         const container = document.getElementById("player-hands");
         if (game?.winners?.length) {
             const names = game.winners.map((winner) => escapeHtml(winner.name)).join(" & ");
-            const amount = game.winners.length === 1 ? money(game.winners[0].amount) : `${money(game.winners[0].amount)} each`;
+            const sameAmount = game.winners.every((winner) => Math.abs(winner.amount - game.winners[0].amount) < 0.005);
+            const amount = game.winners.length === 1 ? money(game.winners[0].amount)
+                : sameAmount ? `${money(game.winners[0].amount)} each`
+                : game.winners.map((winner) => `${escapeHtml(winner.name)} ${money(winner.amount)}`).join(", ");
             const hands = [...new Set(game.winners.map((winner) => winner.hand).filter(Boolean))]
                 .map((hand) => escapeHtml(hand)).join(" & ");
             container.innerHTML = `
